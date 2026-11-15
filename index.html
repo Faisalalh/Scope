@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>ScopeFinder</title>
+<style>
+:root{--r:#ff3b30;--rd:#7a1a14;--rk:#2a0805;--bg:#000;--ok:#ff8a7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#000;color:var(--r);font-family:-apple-system,system-ui,Roboto,sans-serif;height:100%;overflow:hidden}
+body.white{--r:#e8e8e8;--rd:#555;--rk:#1a1a1a;--ok:#7dff8a}
+button{font:inherit;color:var(--r);background:var(--rk);border:1px solid var(--rd);border-radius:12px;padding:12px 14px}
+button.big{font-size:20px;font-weight:700;padding:16px;width:100%}
+button.pri{background:var(--r);color:#000;border-color:var(--r)}
+input{font:inherit;color:var(--r);background:var(--rk);border:1px solid var(--rd);border-radius:10px;padding:10px;width:100%}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;padding:14px 14px 18px}
+.scr.on{display:flex}
+h1{font-size:22px;margin:4px 0 10px}
+h2{font-size:15px;margin:14px 0 6px;opacity:.75;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1}
+.muted{opacity:.6;font-size:13px}
+.list{overflow-y:auto;flex:1;margin-top:6px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:12px 10px;border-bottom:1px solid var(--rk)}
+.item:active{background:var(--rk)}
+.item b{font-size:17px}
+.item small{opacity:.6;display:block;font-size:12px;margin-top:2px}
+.item .alt{font-variant-numeric:tabular-nums;font-size:13px;opacity:.8;text-align:right}
+.seg{display:flex;border:1px solid var(--rd);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;flex:1;background:transparent}
+.seg button.on{background:var(--r);color:#000}
+.bar{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:8px 10px;border:1px solid var(--rd);border-radius:12px;margin-bottom:8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--rd);margin-right:6px}
+.dot.ok{background:var(--r)}
+#cmd{font-size:30px;font-weight:800;text-align:center;line-height:1.25;margin:4px 0;font-variant-numeric:tabular-nums}
+#cmd.inview{color:var(--ok)}
+canvas{display:block;width:100%}
+.tabs{display:flex;gap:6px;margin:6px 0}
+.tabs button{flex:1;padding:8px;font-size:13px}
+.tabs button.on{background:var(--r);color:#000}
+.warn{border:1px solid var(--r);border-radius:12px;padding:10px;margin:8px 0;font-size:14px}
+.hide{display:none!important}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+
+<!-- START -->
+<section id="sStart" class="scr on">
+  <h1>ScopeFinder</h1>
+  <div class="muted">NexStar 130SLT · phone-on-tube pointing</div>
+  <h2>1 · Phone on the tube</h2>
+  <div class="muted" style="margin-bottom:8px">Lay the phone flat on the tube, long edge parallel to the tube. Tape or strap it so it can’t shift.</div>
+  <div class="seg" id="segFlip">
+    <button data-v="0" class="on">Top → sky end</button>
+    <button data-v="1">Top → eyepiece end</button>
+  </div>
+  <h2>2 · Eyepiece</h2>
+  <div class="seg" id="segEp">
+    <button data-v="25" class="on">25 mm · 26×</button>
+    <button data-v="9">9 mm · 72×</button>
+  </div>
+  <h2>3 · Location</h2>
+  <div class="row"><div class="grow muted" id="locTxt">—</div><button id="btnGps">Use GPS</button></div>
+  <div style="flex:1"></div>
+  <div id="startWarn" class="warn hide"></div>
+  <button class="big pri" id="btnStart">Start sensors</button>
+</section>
+
+<!-- HOME -->
+<section id="sHome" class="scr">
+  <div class="bar"><span><span class="dot" id="alDot"></span><span id="alTxt">Not aligned</span></span><span id="liveTxt" class="muted">—</span></div>
+  <button class="big" id="btnAlign">Align on a bright object</button>
+  <div class="tabs" id="tabs">
+    <button data-t="all" class="on">Up now</button>
+    <button data-t="planet">Moon & planets</button>
+    <button data-t="dso">Deep sky</button>
+    <button data-t="star">Stars</button>
+  </div>
+  <input id="q" placeholder="Search (e.g. Saturn, M42, Vega)">
+  <div class="list" id="list"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="btnSetup" class="grow">Setup</button>
+    <button id="btnTheme" class="grow">White / red</button>
+  </div>
+</section>
+
+<!-- ALIGN -->
+<section id="sAlign" class="scr">
+  <div class="row"><button id="alBack">‹ Back</button><div class="grow"></div></div>
+  <h1>Align</h1>
+  <div class="muted">Pick something bright you can find by eye. Aim with the red-dot finder, center it in the <b>25 mm</b> eyepiece, then tap <b>Centered</b>.</div>
+  <div class="list" id="alList"></div>
+  <div id="alPanel" class="hide">
+    <div class="warn" id="alMsg"></div>
+    <button class="big pri" id="btnCentered">Centered</button>
+  </div>
+</section>
+
+<!-- GUIDE -->
+<section id="sGuide" class="scr">
+  <div class="row"><button id="gBack">‹ List</button><div class="grow" style="text-align:center"><b id="gName" style="font-size:18px"></b><div class="muted" id="gSub"></div></div><button id="gSync">Sync</button></div>
+  <div id="sunWarn" class="warn hide">Too close to the Sun. Never point the telescope near the Sun.</div>
+  <div id="cmd">—</div>
+  <canvas id="radar"></canvas>
+  <div class="tabs"><button id="tRadar" class="on">Pointing</button><button id="tView">Eyepiece view</button><button id="tInfo">Info</button></div>
+  <canvas id="eyeview" class="hide"></canvas>
+  <div id="info" class="hide kv"></div>
+  <div class="muted" id="gFoot" style="text-align:center;margin-top:6px"></div>
+</section>
+
+<!-- SYNC CONFIRM -->
+<section id="sSync" class="scr">
+  <h1>Sync on <span id="syName"></span>?</h1>
+  <div class="muted">Only tap Yes if it is centered in the eyepiece right now. This fixes any drift.</div>
+  <div style="flex:1"></div>
+  <div class="row"><button class="big grow" id="syNo">Cancel</button><button class="big pri grow" id="syYes">Yes, it’s centered</button></div>
+</section>
+
+<script>
+//ASTRO-START
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const sind=x=>Math.sin(x*D2R),cosd=x=>Math.cos(x*D2R),tand=x=>Math.tan(x*D2R);
+const atan2d=(y,x)=>Math.atan2(y,x)*R2D,asind=x=>Math.asin(Math.max(-1,Math.min(1,x)))*R2D;
+const rev=x=>x-Math.floor(x/360)*360;
+const wrap180=x=>{x=rev(x);return x>180?x-360:x};
+function jdOf(date){return date.getTime()/86400000+2440587.5}
+
+function kepler(M,e){ // degrees
+  let E=M+e*R2D*sind(M)*(1+e*cosd(M));
+  for(let i=0;i<20;i++){const dE=(E-e*R2D*sind(E)-M)/(1-e*cosd(E));E-=dE;if(Math.abs(dE)<1e-7)break}
+  return E;
+}
+const EL={
+ mercury:d=>({N:48.3313+3.24587e-5*d,i:7.0047+5.00e-8*d,w:29.1241+1.01444e-5*d,a:0.387098,e:0.205635+5.59e-10*d,M:168.6562+4.0923344368*d}),
+ venus:d=>({N:76.6799+2.46590e-5*d,i:3.3946+2.75e-8*d,w:54.8910+1.38374e-5*d,a:0.723330,e:0.006773-1.302e-9*d,M:48.0052+1.6021302244*d}),
+ mars:d=>({N:49.5574+2.11081e-5*d,i:1.8497-1.78e-8*d,w:286.5016+2.92961e-5*d,a:1.523688,e:0.093405+2.516e-9*d,M:18.6021+0.5240207766*d}),
+ jupiter:d=>({N:100.4542+2.76854e-5*d,i:1.3030-1.557e-7*d,w:273.8777+1.64505e-5*d,a:5.20256,e:0.048498+4.469e-9*d,M:19.8950+0.0830853001*d}),
+ saturn:d=>({N:113.6634+2.38980e-5*d,i:2.4886-1.081e-7*d,w:339.3939+2.97661e-5*d,a:9.55475,e:0.055546-9.499e-9*d,M:316.9670+0.0334442282*d}),
+ uranus:d=>({N:74.0005+1.3978e-5*d,i:0.7733+1.9e-8*d,w:96.6612+3.0565e-5*d,a:19.18171-1.55e-8*d,e:0.047318+7.45e-9*d,M:142.5905+0.011725806*d}),
+ neptune:d=>({N:131.7806+3.0173e-5*d,i:1.7700-2.55e-7*d,w:272.8461-6.027e-6*d,a:30.05826+3.313e-8*d,e:0.008606+2.15e-9*d,M:260.2471+0.005995147*d}),
+};
+function orbit(o){ // returns ecliptic lon, lat (deg), r
+  const M=rev(o.M),E=kepler(M,o.e);
+  const xv=o.a*(cosd(E)-o.e),yv=o.a*Math.sqrt(1-o.e*o.e)*sind(E);
+  const v=atan2d(yv,xv),r=Math.hypot(xv,yv),u=v+o.w;
+  const x=r*(cosd(o.N)*cosd(u)-sind(o.N)*sind(u)*cosd(o.i));
+  const y=r*(sind(o.N)*cosd(u)+cosd(o.N)*sind(u)*cosd(o.i));
+  const z=r*sind(u)*sind(o.i);
+  return {lon:rev(atan2d(y,x)),lat:atan2d(z,Math.hypot(x,y)),r};
+}
+function sunEcl(d){
+  const w=282.9404+4.70935e-5*d,e=0.016709-1.151e-9*d,M=rev(356.0470+0.9856002585*d);
+  const E=kepler(M,e),xv=cosd(E)-e,yv=Math.sqrt(1-e*e)*sind(E);
+  return {lon:rev(atan2d(yv,xv)+w),r:Math.hypot(xv,yv),M,w};
+}
+function eclToEq(lon,lat,r,d){
+  const ecl=23.4393-3.563e-7*d;
+  const x=r*cosd(lon)*cosd(lat),y=r*sind(lon)*cosd(lat),z=r*sind(lat);
+  const ye=y*cosd(ecl)-z*sind(ecl),ze=y*sind(ecl)+z*cosd(ecl);
+  return {ra:rev(atan2d(ye,x)),dec:atan2d(ze,Math.hypot(x,ye)),dist:Math.hypot(x,y,z)};
+}
+const DIAM1AU={mercury:6.74,venus:16.92,mars:9.36,jupiter:196.94,saturn:165.6,uranus:70.481,neptune:68.294};
+function planetEq(name,d){
+  const S=sunEcl(d);
+  const h=orbit(EL[name](d));
+  let lon=h.lon,lat=h.lat,r=h.r;
+  const Mj=rev(EL.jupiter(d).M),Ms=rev(EL.saturn(d).M),Mu=rev(EL.uranus(d).M);
+  if(name==='jupiter'){
+    lon+=-0.332*sind(2*Mj-5*Ms-67.6)-0.056*sind(2*Mj-2*Ms+21)+0.042*sind(3*Mj-5*Ms+21)-0.036*sind(Mj-2*Ms)+0.022*cosd(Mj-Ms)+0.023*sind(2*Mj-3*Ms+52)-0.016*sind(Mj-5*Ms-69);
+  }else if(name==='saturn'){
+    lon+=0.812*sind(2*Mj-5*Ms-67.6)-0.229*cosd(2*Mj-4*Ms-2)+0.119*sind(Mj-2*Ms-3)+0.046*sind(2*Mj-6*Ms-69)+0.014*sind(Mj-3*Ms+32);
+    lat+=-0.020*cosd(2*Mj-4*Ms-2)+0.018*sind(2*Mj-6*Ms-49);
+  }else if(name==='uranus'){
+    lon+=0.040*sind(Ms-2*Mu+6)+0.035*sind(Ms-3*Mu+33)-0.015*sind(Mj-Mu+20);
+  }
+  const xh=r*cosd(lon)*cosd(lat),yh=r*sind(lon)*cosd(lat),zh=r*sind(lat);
+  const xg=xh+S.r*cosd(S.lon),yg=yh+S.r*sind(S.lon),zg=zh;
+  const lonG=atan2d(yg,xg),latG=atan2d(zg,Math.hypot(xg,yg)),rG=Math.hypot(xg,yg,zg);
+  const eq=eclToEq(lonG,latG,rG,d);
+  eq.size=DIAM1AU[name]/rG; // arcsec
+  eq.elong=Math.acos(Math.max(-1,Math.min(1,(S.r*S.r+rG*rG-r*r)/(2*S.r*rG))))*R2D;
+  return eq;
+}
+function sunEq(d){const S=sunEcl(d);const eq=eclToEq(S.lon,0,S.r,d);eq.lon=S.lon;return eq}
+function moonEq(d){
+  const N=125.1228-0.0529538083*d,i=5.1454,w=318.0634+0.1643573223*d,a=60.2666,e=0.054900,M=115.3654+13.0649929509*d;
+  const h=orbit({N,i,w,a,e,M});
+  const S=sunEcl(d);
+  const Ms=S.M,Mm=rev(M),Ls=rev(S.M+S.w),Lm=rev(Mm+w+N),Dm=rev(Lm-Ls),F=rev(Lm-N);
+  const lon=h.lon-1.274*sind(Mm-2*Dm)+0.658*sind(2*Dm)-0.186*sind(Ms)-0.059*sind(2*Mm-2*Dm)-0.057*sind(Mm-2*Dm+Ms)
+    +0.053*sind(Mm+2*Dm)+0.046*sind(2*Dm-Ms)+0.041*sind(Mm-Ms)-0.035*sind(Dm)-0.031*sind(Mm+Ms)-0.015*sind(2*F-2*Dm)+0.011*sind(Mm-4*Dm);
+  const lat=h.lat-0.173*sind(F-2*Dm)-0.055*sind(Mm-F-2*Dm)-0.046*sind(Mm+F-2*Dm)+0.033*sind(F+2*Dm)+0.017*sind(2*Mm+F);
+  const r=h.r-0.58*cosd(Mm-2*Dm)-0.46*cosd(2*Dm);
+  const eq=eclToEq(lon,lat,r,d);
+  eq.r=r;
+  eq.size=2*Math.atan(1737.4/(r*6378.14))*R2D*3600;
+  const elong=Math.acos(cosd(lon-S.lon)*cosd(lat))*R2D;
+  eq.illum=(1-cosd(elong))/2;
+  eq.waxing=rev(lon-S.lon)<180;
+  return eq;
+}
+function precess(raH,dec,jd){ // J2000 -> date
+  const T=(jd-2451545)/36525;
+  const zeta=(2306.2181*T+0.30188*T*T+0.017998*T*T*T)/3600,z=(2306.2181*T+1.09468*T*T+0.018203*T*T*T)/3600,th=(2004.3109*T-0.42665*T*T-0.041833*T*T*T)/3600;
+  const a0=raH*15;
+  const A=cosd(dec)*sind(a0+zeta),B=cosd(th)*cosd(dec)*cosd(a0+zeta)-sind(th)*sind(dec),C=sind(th)*cosd(dec)*cosd(a0+zeta)+cosd(th)*sind(dec);
+  return {ra:rev(atan2d(A,B)+z),dec:asind(C)};
+}
+function lstDeg(jd,lonE){return rev(280.46061837+360.98564736629*(jd-2451545)+lonE)}
+function eqToHor(ra,dec,lst,lat){
+  const H=lst-ra;
+  const x=cosd(H)*cosd(dec),y=sind(H)*cosd(dec),z=sind(dec);
+  const xh=x*sind(lat)-z*cosd(lat),zh=x*cosd(lat)+z*sind(lat);
+  return {az:rev(atan2d(y,xh)+180),alt:asind(zh)};
+}
+function refract(alt){if(alt<-1.5)return alt;return alt+(1.02/tand(alt+10.3/(alt+5.11)))/60}
+function angSep(az1,alt1,az2,alt2){
+  return Math.acos(Math.max(-1,Math.min(1,sind(alt1)*sind(alt2)+cosd(alt1)*cosd(alt2)*cosd(az1-az2))))*R2D;
+}
+//ASTRO-END
+
+// ---------- catalog ----------
+const STARS=[ // name, RA h (J2000), Dec, mag, note
+["Sirius",6.7525,-16.716,-1.46],["Canopus",6.3992,-52.696,-0.74],["Arcturus",14.2610,19.182,-0.05],["Vega",18.6156,38.784,0.03],
+["Capella",5.2782,45.998,0.08],["Rigel",5.2423,-8.202,0.13],["Procyon",7.6550,5.225,0.34],["Achernar",1.6286,-57.237,0.46],
+["Betelgeuse",5.9195,7.407,0.50],["Altair",19.8464,8.868,0.76],["Aldebaran",4.5987,16.509,0.86],["Antares",16.4901,-26.432,0.96],
+["Spica",13.4199,-11.161,0.97],["Pollux",7.7553,28.026,1.14],["Fomalhaut",22.9608,-29.622,1.16],["Deneb",20.6905,45.280,1.25],
+["Regulus",10.1395,11.967,1.35],["Castor",7.5767,31.888,1.58],["Shaula",17.5601,-37.104,1.63],["Bellatrix",5.4189,6.350,1.64],
+["Alnilam",5.6036,-1.202,1.69],["Alnitak",5.6793,-1.943,1.77],["Alioth",12.9005,55.960,1.77],["Dubhe",11.0621,61.751,1.79],
+["Mirfak",3.4054,49.861,1.79],["Alkaid",13.7923,49.313,1.86],["Alhena",6.6285,16.399,1.93],["Polaris",2.5303,89.264,1.98],
+["Alphard",9.4598,-8.659,1.98],["Hamal",2.1196,23.463,2.00],["Diphda",0.7265,-17.987,2.04],["Nunki",18.9211,-26.297,2.05],
+["Mirach",1.1622,35.621,2.05],["Alpheratz",0.1398,29.091,2.06],["Saiph",5.7959,-9.670,2.06],["Kochab",14.8451,74.156,2.08],
+["Rasalhague",17.5822,12.560,2.08],["Algol",3.1361,40.956,2.1],["Almach",2.0650,42.330,2.1,"Gold + blue double star"],
+["Denebola",11.8177,14.572,2.14],["Suhail",9.1333,-43.433,2.21],["Mintaka",5.5334,-0.299,2.23],["Mizar",13.3988,54.925,2.23,"Double star, Alcor nearby"],
+["Schedar",0.6751,56.537,2.24],["Enif",21.7364,9.875,2.38],["Markab",23.0793,15.205,2.48],["Menkar",3.0380,4.090,2.54],
+["Albireo",19.5120,27.960,3.1,"Gold + blue double star"]];
+const DSO=[ // name, label, RA h, Dec, mag, size arcmin, kind
+["M42","Orion Nebula",5.5881,-5.391,4.0,65,"neb"],["M45","Pleiades",3.7911,24.105,1.6,110,"oc"],["M31","Andromeda Galaxy",0.7123,41.269,3.4,180,"gal"],
+["M13","Hercules Cluster",16.6948,36.461,5.8,20,"gc"],["M57","Ring Nebula",18.8932,33.029,8.8,1.4,"pn"],["M27","Dumbbell Nebula",19.9934,22.721,7.5,8,"pn"],
+["M44","Beehive Cluster",8.6700,19.983,3.7,95,"oc"],["M8","Lagoon Nebula",18.0603,-24.387,6.0,60,"neb"],["M22","Sagittarius Cluster",18.6066,-23.905,5.1,32,"gc"],
+["M11","Wild Duck Cluster",18.8513,-6.270,5.8,14,"oc"],["M35","Gemini Cluster",6.1483,24.333,5.3,28,"oc"],["M36","Pinwheel Cluster",5.6017,34.135,6.3,12,"oc"],
+["M37","Auriga Cluster",5.8723,32.553,6.2,24,"oc"],["M38","Starfish Cluster",5.4783,35.855,7.4,21,"oc"],["M41","Canis Major Cluster",6.7667,-20.757,4.5,38,"oc"],
+["M47","Puppis Cluster",7.6097,-14.500,4.2,30,"oc"],["M81","Bode's Galaxy",9.9259,69.065,6.9,26,"gal"],["M82","Cigar Galaxy",9.9319,69.680,8.4,11,"gal"],
+["M51","Whirlpool Galaxy",13.4979,47.195,8.4,11,"gal"],["M3","Globular M3",13.7034,28.377,6.2,18,"gc"],["M5","Globular M5",15.3092,2.081,5.7,23,"gc"],
+["M92","Globular M92",17.2853,43.136,6.4,14,"gc"],["M6","Butterfly Cluster",17.6683,-32.253,4.2,25,"oc"],["M7","Ptolemy Cluster",17.8975,-34.793,3.3,80,"oc"],
+["M15","Globular M15",21.4999,12.167,6.2,18,"gc"],["M2","Globular M2",21.5575,-0.823,6.5,16,"gc"],["M33","Triangulum Galaxy",1.5641,30.660,5.7,70,"gal"],
+["NGC 869","Double Cluster",2.3200,57.133,4.3,60,"oc"],["M1","Crab Nebula",5.5755,22.015,8.4,7,"neb"],["M17","Omega Nebula",18.3463,-16.171,6.0,11,"neb"],
+["M20","Trifid Nebula",18.0402,-23.030,6.3,28,"neb"],["ω Cen","Omega Centauri",13.4469,-47.479,3.9,36,"gc"]];
+const KIND={neb:"Nebula",oc:"Star cluster",gal:"Galaxy",gc:"Globular cluster",pn:"Planetary nebula"};
+const PLANETS=["mercury","venus","mars","jupiter","saturn","uranus","neptune"];
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+
+// ---------- state ----------
+const LS={get(k,d){try{const v=localStorage.getItem('sf_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('sf_'+k,JSON.stringify(v))}catch(e){}}};
+const st={
+  flip:LS.get('flip',0),ep:LS.get('ep',25),
+  lat:LS.get('lat',25.3463),lon:LS.get('lon',55.4209),locSrc:LS.get('locSrc','Sharjah (default)'),
+  azOff:null,altOff:0,alignedAt:0,staleAlign:false,
+  raw:null,          // smoothed pointing vector in sensor frame
+  sensorKind:'',lastSensor:0,
+  target:null,tab:'all',inView:false,
+};
+const fovDeg=()=>50/(650/st.ep);
+
+function objects(now){
+  const jd=jdOf(now),d=jd-2451543.5,lst=lstDeg(jd,st.lon);
+  const out=[];
+  const add=(o,ra,dec)=>{const h=eqToHor(ra,dec,lst,st.lat);o.az=h.az;o.alt=refract(h.alt);o.ra=ra;o.dec=dec;out.push(o)};
+  const sun=sunEq(d);const sh=eqToHor(sun.ra,sun.dec,lst,st.lat);
+  const m=moonEq(d);const mh=eqToHor(m.ra,m.dec,lst,st.lat);
+  const mpar=asind(1/m.r);
+  out.push({id:'moon',name:'Moon',type:'moon',az:mh.az,alt:refract(mh.alt-mpar*cosd(mh.alt)),size:m.size,illum:m.illum,waxing:m.waxing,mag:-12,ra:m.ra,dec:m.dec});
+  for(const p of PLANETS){const e=planetEq(p,d);add({id:p,name:cap(p),type:'planet',size:e.size,mag:p==='venus'?-4:p==='jupiter'?-2.2:p==='mars'?0.5:p==='saturn'?0.7:p==='mercury'?0:p==='uranus'?5.7:7.8},e.ra,e.dec)}
+  for(const s of STARS){const p=precess(s[1],s[2],jd);add({id:s[0],name:s[0],type:'star',mag:s[3],note:s[4]||''},p.ra,p.dec)}
+  for(const s of DSO){const p=precess(s[2],s[3],jd);add({id:s[0],name:s[0]+' · '+s[1],short:s[1],type:'dso',kind:s[6],mag:s[4],sizeArc:s[5]},p.ra,p.dec)}
+  const sunAlt=refract(sh.alt);
+  for(const o of out)o.sunSep=angSep(o.az,o.alt,sh.az,sunAlt);
+  return {list:out,sun:{az:sh.az,alt:sunAlt}};
+}
+function findObj(id,now){return objects(now).list.find(o=>o.id===id)}
+
+// ---------- sensors ----------
+function vecFromQuat(q){const [x,y,z,w]=q;return [2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)]}
+function vecFromEuler(a,b){ // W3C: R=Rz(a)Rx(b)Ry(g); device +Y in world frame
+  return [-sind(a)*cosd(b),cosd(a)*cosd(b),sind(b)];
+}
+function feed(v){
+  if(st.flip)v=[-v[0],-v[1],-v[2]];
+  if(!st.raw)st.raw=v.slice();
+  else{const k=0.25;for(let i=0;i<3;i++)st.raw[i]+=k*(v[i]-st.raw[i])}
+  st.lastSensor=performance.now();
+}
+function rawAltAz(){
+  if(!st.raw)return null;
+  const [x,y,z]=st.raw,n=Math.hypot(x,y,z)||1;
+  return {az:rev(atan2d(x/n,y/n)),alt:asind(z/n)};
+}
+function pointing(){
+  const r=rawAltAz();if(!r||st.azOff==null)return null;
+  return {az:rev(r.az+st.azOff),alt:r.alt+st.altOff};
+}
+let sensorStarted=false;
+async function startSensors(){
+  if(sensorStarted)return true;
+  // iOS permission
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    try{await DeviceOrientationEvent.requestPermission()}catch(e){} // non-fatal; we check for real data below
+  }
+  let ok=false;
+  if('RelativeOrientationSensor' in window){
+    try{
+      const s=new RelativeOrientationSensor({frequency:30,referenceFrame:'device'});
+      s.addEventListener('reading',()=>{if(s.quaternion){st.sensorKind='gyro';feed(vecFromQuat(s.quaternion))}});
+      s.addEventListener('error',e=>{console.warn('ROS error',e.error&&e.error.name);if(st.sensorKind!=='euler')useEuler()});
+      s.start();ok=true;
+      setTimeout(()=>{if(!st.raw)useEuler()},1500);
+    }catch(e){console.warn(e)}
+  }
+  if(!ok)useEuler();
+  sensorStarted=true;
+  wake();
+  return true;
+}
+let eulerOn=false;
+function useEuler(){
+  if(eulerOn)return;eulerOn=true;
+  window.addEventListener('deviceorientation',e=>{
+    if(e.beta==null)return;
+    if(st.sensorKind==='gyro'&&performance.now()-st.lastSensor<500)return;
+    st.sensorKind='euler';feed(vecFromEuler(e.alpha||0,e.beta));
+  });
+}
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen')}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){wake();if(st.azOff!=null&&st.sensorKind==='gyro'){}}
+  else if(st.azOff!=null){st.staleAlign=true}
+});
+
+// ---------- UI helpers ----------
+const $=id=>document.getElementById(id);
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id))}
+function showStartWarn(t){const w=$('startWarn');w.textContent=t;w.classList.remove('hide')}
+function fmtDeg(x){return Math.abs(x)>=10?Math.round(Math.abs(x))+'°':Math.abs(x).toFixed(1)+'°'}
+function compass(az){return ['N','NE','E','SE','S','SW','W','NW'][Math.round(rev(az)/45)%8]}
+function segInit(id,val,cb){const el=$(id);el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.v==String(val));b.onclick=()=>{el.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset.v)}})}
+function locText(){$('locTxt').textContent=`${st.lat.toFixed(3)}°, ${st.lon.toFixed(3)}° · ${st.locSrc}`}
+function objSub(o){
+  if(o.type==='moon')return `${Math.round(o.illum*100)}% lit · ${o.waxing?'waxing':'waning'}`;
+  if(o.type==='planet')return `Planet · ${o.size.toFixed(1)}″ disk`;
+  if(o.type==='star')return `Star · mag ${o.mag}${o.note?' · '+o.note:''}`;
+  return `${KIND[o.kind]} · mag ${o.mag} · ${o.sizeArc}′`;
+}
+
+// ---------- start screen ----------
+segInit('segFlip',st.flip,v=>{st.flip=+v;LS.set('flip',st.flip);st.raw=null;st.azOff=null});
+segInit('segEp',st.ep,v=>{st.ep=+v;LS.set('ep',st.ep)});
+locText();
+$('btnGps').onclick=()=>{
+  if(!navigator.geolocation){st.locSrc='GPS unavailable';locText();return}
+  $('locTxt').textContent='Getting GPS…';
+  navigator.geolocation.getCurrentPosition(p=>{st.lat=p.coords.latitude;st.lon=p.coords.longitude;st.locSrc='GPS';LS.set('lat',st.lat);LS.set('lon',st.lon);LS.set('locSrc','GPS');locText()},
+    e=>{st.locSrc='GPS failed — using '+(LS.get('locSrc','Sharjah (default)'));locText()},{enableHighAccuracy:true,timeout:15000});
+};
+$('btnStart').onclick=async()=>{
+  await startSensors();
+  $('btnStart').textContent='Waiting for motion sensor…';
+  const t0=Date.now();
+  while(!st.raw&&Date.now()-t0<4000)await new Promise(r=>setTimeout(r,100));
+  $('btnStart').textContent='Start sensors';
+  if(!st.raw){showStartWarn('No motion data from this browser. Open the page in Chrome (Android) or Safari (iPhone) from its https link, not inside another app.');return}
+  $('startWarn').classList.add('hide');
+  show('sHome');renderList();
+};
+$('btnSetup').onclick=()=>show('sStart');
+$('btnTheme').onclick=()=>document.body.classList.toggle('white');
+
+// ---------- home list ----------
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');st.tab=b.dataset.t;renderList()});
+$('q').oninput=renderList;
+function renderList(){
+  const {list,sun}=objects(new Date());
+  const q=$('q').value.trim().toLowerCase();
+  let L=list.filter(o=>{
+    if(q)return (o.name+' '+(o.short||'')).toLowerCase().includes(q);
+    if(st.tab==='all')return o.alt>10;
+    if(st.tab==='planet')return o.type==='planet'||o.type==='moon';
+    return o.type===st.tab;
+  });
+  const rank=o=>o.type==='moon'?0:o.type==='planet'?1:o.type==='dso'?2:3;
+  L.sort((a,b)=>(b.alt>0)-(a.alt>0)||rank(a)-rank(b)||a.mag-b.mag);
+  $('list').innerHTML=L.map(o=>{
+    const up=o.alt>0,nearSun=sun.alt>-6&&o.sunSep<20;
+    return `<div class="item" data-id="${o.id}" style="${up?'':'opacity:.4'}"><div><b>${o.name}</b><small>${nearSun?'⚠ near the Sun':objSub(o)}</small></div><div class="alt">${up?'alt '+Math.round(o.alt)+'°':'below horizon'}<br>${compass(o.az)} ${Math.round(o.az)}°</div></div>`;
+  }).join('')||'<div class="muted" style="padding:14px">Nothing matches.</div>';
+  $('list').querySelectorAll('.item').forEach(el=>el.onclick=()=>openTarget(el.dataset.id));
+}
+function updateBar(){
+  const r=rawAltAz();
+  const p=pointing();
+  $('liveTxt').textContent=!r?'no sensor':p?`alt ${p.alt.toFixed(1)}° · az ${p.az.toFixed(1)}°`:`tilt ${r.alt.toFixed(1)}°`;
+  const al=st.azOff!=null;
+  $('alDot').classList.toggle('ok',al&&!st.staleAlign);
+  $('alTxt').textContent=!al?'Not aligned':st.staleAlign?'Re-sync recommended':`Aligned ${Math.round((Date.now()-st.alignedAt)/60000)} min ago`;
+  $('btnAlign').textContent=al?'Re-align':'Align on a bright object';
+}
+
+// ---------- align ----------
+let alPick=null;
+$('btnAlign').onclick=()=>{alPick=null;$('alPanel').classList.add('hide');renderAlign();show('sAlign')};
+$('alBack').onclick=()=>{show('sHome');renderList()};
+function renderAlign(){
+  const {list,sun}=objects(new Date());
+  const L=list.filter(o=>o.alt>12&&o.alt<80&&(o.type==='moon'||o.type==='planet'&&o.mag<1.5||o.type==='star'&&o.mag<1.6)&&!(sun.alt>-6&&o.sunSep<25))
+    .sort((a,b)=>a.mag-b.mag).slice(0,7);
+  $('alList').innerHTML=L.map(o=>`<div class="item" data-id="${o.id}"><div><b>${o.name}</b><small>${o.type==='star'?'Bright star':o.type==='moon'?'Moon':'Planet'} · look ${compass(o.az)}, ${Math.round(o.alt)}° up</small></div><div class="alt">${o.id===alPick?'✓':''}</div></div>`).join('')||'<div class="muted" style="padding:14px">No bright object is up right now (needs 12°–80° altitude).</div>';
+  $('alList').querySelectorAll('.item').forEach(el=>el.onclick=()=>{alPick=el.dataset.id;const o=findObj(alPick,new Date());
+    $('alMsg').innerHTML=`Aim at <b>${o.name}</b> — ${compass(o.az)} (${Math.round(o.az)}°), ${Math.round(o.alt)}° above the horizon. Center it in the eyepiece, then tap.`;
+    $('alPanel').classList.remove('hide');renderAlign()});
+}
+function syncOn(id){
+  const r=rawAltAz();if(!r)return false;
+  const o=findObj(id,new Date());
+  st.azOff=wrap180(o.az-r.az);st.altOff=o.alt-r.alt;st.alignedAt=Date.now();st.staleAlign=false;
+  return true;
+}
+$('btnCentered').onclick=()=>{
+  if(!alPick)return;
+  if(!syncOn(alPick)){$('alMsg').textContent='No sensor data yet — make sure the phone is strapped on and try again.';return}
+  if(navigator.vibrate)navigator.vibrate(60);
+  show('sHome');renderList();
+};
+
+// ---------- guide ----------
+let view='radar';
+function openTarget(id){
+  st.target=id;st.inView=false;show('sGuide');
+  setTab('radar');sizeCanvases();
+}
+$('gBack').onclick=()=>{st.target=null;show('sHome');renderList()};
+$('gSync').onclick=()=>{const o=findObj(st.target,new Date());$('syName').textContent=o.name;show('sSync')};
+$('syNo').onclick=()=>show('sGuide');
+$('syYes').onclick=()=>{syncOn(st.target);if(navigator.vibrate)navigator.vibrate(60);show('sGuide')};
+function setTab(t){view=t;$('tRadar').classList.toggle('on',t==='radar');$('tView').classList.toggle('on',t==='view');$('tInfo').classList.toggle('on',t==='info');
+  $('radar').classList.toggle('hide',t!=='radar');$('eyeview').classList.toggle('hide',t!=='view');$('info').classList.toggle('hide',t!=='info');sizeCanvases()}
+$('tRadar').onclick=()=>setTab('radar');$('tView').onclick=()=>setTab('view');$('tInfo').onclick=()=>setTab('info');
+function sizeCanvases(){
+  for(const c of [$('radar'),$('eyeview')]){
+    const w=c.parentElement.clientWidth-28||320;const h=Math.min(w,window.innerHeight*0.52);
+    c.style.height=h+'px';c.width=Math.round(w*devicePixelRatio);c.height=Math.round(h*devicePixelRatio);
+  }
+}
+window.addEventListener('resize',sizeCanvases);
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+
+let radarScale=30;
+function drawRadar(o,p,list){
+  const c=$('radar'),g=c.getContext('2d'),W=c.width,H=c.height,dpr=devicePixelRatio,cx=W/2,cy=H/2,R=Math.min(W,H)/2-10*dpr;
+  const red=css('--r'),dim=css('--rd'),ok=css('--ok');
+  g.clearRect(0,0,W,H);
+  const fov=fovDeg();
+  let sep=p?angSep(p.az,p.alt,o.az,o.alt):30;
+  const want=Math.max(fov*1.6,Math.min(95,sep*1.35));
+  radarScale+=(want-radarScale)*0.15;
+  const k=R/radarScale;
+  // project: tangent-plane around pointing
+  const proj=(az,alt)=>{
+    if(!p)return null;
+    const dAz=wrap180(az-p.az);
+    // gnomonic-ish small-angle with proper sphere: use azimuthal equidistant
+    const cs=sind(p.alt)*sind(alt)+cosd(p.alt)*cosd(alt)*cosd(dAz);
+    const cc=Math.acos(Math.max(-1,Math.min(1,cs)));
+    if(cc<1e-9)return [cx,cy];
+    const kk=cc/Math.sin(cc)*R2D;
+    const x=kk*cosd(alt)*sind(dAz);
+    const y=kk*(cosd(p.alt)*sind(alt)-sind(p.alt)*cosd(alt)*cosd(dAz));
+    return [cx+x*k,cy-y*k];
+  };
+  g.lineWidth=1*dpr;g.strokeStyle=dim;
+  // rings
+  g.font=`${11*dpr}px system-ui`;g.fillStyle=dim;
+  const step=radarScale>40?20:radarScale>15?5:radarScale>6?2:radarScale>2.5?1:0.5;
+  for(let r=step;r<radarScale;r+=step){g.beginPath();g.arc(cx,cy,r*k,0,7);g.stroke();g.fillText(r+'°',cx+r*k*0.71+3,cy-r*k*0.71-3)}
+  // horizon
+  if(p){g.strokeStyle=dim;g.setLineDash([6*dpr,6*dpr]);g.beginPath();let first=true;for(let a=-180;a<=180;a+=2){const q=proj(p.az+a,0);if(!q)continue;const dd=angSep(p.az,p.alt,p.az+a,0);if(dd>radarScale*1.2){first=true;continue}first?g.moveTo(q[0],q[1]):g.lineTo(q[0],q[1]);first=false}g.stroke();g.setLineDash([])}
+  // nearby bright objects
+  if(p)for(const s of list){if(s.id===o.id||s.alt<-5)continue;if(s.type==='dso'&&s.mag>6)continue;const d=angSep(p.az,p.alt,s.az,s.alt);if(d>radarScale)continue;const q=proj(s.az,s.alt);const rr=Math.max(1.2,3.2-s.mag*0.6)*dpr;g.fillStyle=dim;g.beginPath();g.arc(q[0],q[1],rr,0,7);g.fill();if(s.mag<2.2||s.type!=='star')g.fillText(s.type==='dso'?s.id:s.name,q[0]+5*dpr,q[1]-4*dpr)}
+  // eyepiece circle
+  g.strokeStyle=st.inView?ok:red;g.lineWidth=2*dpr;g.beginPath();g.arc(cx,cy,Math.max(4*dpr,fov/2*k),0,7);g.stroke();
+  g.beginPath();g.moveTo(cx-10*dpr,cy);g.lineTo(cx+10*dpr,cy);g.moveTo(cx,cy-10*dpr);g.lineTo(cx,cy+10*dpr);g.stroke();
+  // target
+  if(p){let q=proj(o.az,o.alt);const d=Math.hypot(q[0]-cx,q[1]-cy);
+    if(d>R){const f=R/d;q=[cx+(q[0]-cx)*f,cy+(q[1]-cy)*f];}
+    g.fillStyle=st.inView?ok:red;g.beginPath();g.arc(q[0],q[1],7*dpr,0,7);g.fill();
+    g.font=`bold ${13*dpr}px system-ui`;g.fillText(o.type==='dso'?o.id:o.name,q[0]+10*dpr,q[1]+4*dpr);
+  }else{g.fillStyle=red;g.font=`${14*dpr}px system-ui`;g.textAlign='center';g.fillText('Align first (List → Align)',cx,cy+R*0.5);g.textAlign='left'}
+}
+
+function drawEye(o){
+  const c=$('eyeview'),g=c.getContext('2d'),W=c.width,H=c.height,dpr=devicePixelRatio,cx=W/2,cy=H/2,R=Math.min(W,H)/2-6*dpr;
+  const fov=fovDeg(),k=R/(fov/2); // px per degree
+  const red=css('--r'),dim=css('--rd');
+  g.clearRect(0,0,W,H);
+  g.save();g.beginPath();g.arc(cx,cy,R,0,7);g.fillStyle='#050101';g.fill();g.clip();
+  g.translate(cx,cy);g.rotate(Math.PI); // Newtonian: image is turned upside down
+  g.fillStyle=red;g.strokeStyle=red;
+  if(o.type==='moon'){
+    const r=o.size/3600/2*k;
+    g.fillStyle=dim;g.beginPath();g.arc(0,0,r,0,7);g.fill();
+    // lit part (naked-eye: waxing lit on right), then rotated by 180 above
+    const f=o.illum,sx=o.waxing?1:-1;
+    g.fillStyle=red;g.beginPath();g.arc(0,0,r,-Math.PI/2,Math.PI/2,sx<0);
+    g.ellipse(0,0,Math.abs(1-2*f)*r,r,0,Math.PI/2,-Math.PI/2,(f<0.5)===(sx>0));g.fill();
+  }else if(o.type==='planet'){
+    const r=Math.max(2.5*dpr,o.size/3600/2*k);
+    if(o.id==='saturn'){g.lineWidth=Math.max(1,r*0.25);g.beginPath();g.ellipse(0,0,r*2.25,r*0.75,-0.4,0,7);g.stroke()}
+    g.beginPath();g.arc(0,0,r,0,7);g.fill();
+    if(o.id==='jupiter'){g.fillStyle='#000';g.fillRect(-r,-r*0.25,r*2,r*0.12);g.fillRect(-r,r*0.15,r*2,r*0.12)}
+  }else if(o.type==='star'){
+    g.beginPath();g.arc(0,0,Math.max(1.8,4-o.mag)*dpr,0,7);g.fill();
+    if(o.note&&/double/i.test(o.note)){g.beginPath();g.arc(0.009*k+3*dpr,0.006*k+2*dpr,2*dpr,0,7);g.fill()}
+  }else{
+    const r=Math.max(3*dpr,o.sizeArc/60/2*k);
+    if(o.kind==='oc'){let s=7;for(let i=0;i<40;i++){s=(s*9301+49297)%233280;const a=s/233280*6.283;s=(s*9301+49297)%233280;const rr=Math.sqrt(s/233280)*r;g.beginPath();g.arc(Math.cos(a)*rr,Math.sin(a)*rr,(i%5===0?2:1.2)*dpr,0,7);g.fill()}}
+    else if(o.kind==='pn'&&o.id==='M57'){g.lineWidth=Math.max(1.5*dpr,r*0.35);g.globalAlpha=.7;g.beginPath();g.ellipse(0,0,Math.max(3*dpr,r),Math.max(2.4*dpr,r*0.8),0,0,7);g.stroke()}
+    else{const gr=g.createRadialGradient(0,0,0,0,0,r);gr.addColorStop(0,red);gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.globalAlpha=o.kind==='gal'?.55:.7;g.beginPath();o.kind==='gal'?g.ellipse(0,0,r,r*0.35,0.6,0,7):g.arc(0,0,r,0,7);g.fill()}
+    g.globalAlpha=1;
+  }
+  g.restore();
+  g.strokeStyle=dim;g.lineWidth=2*dpr;g.beginPath();g.arc(cx,cy,R,0,7);g.stroke();
+  g.fillStyle=dim;g.font=`${12*dpr}px system-ui`;g.fillText(`${st.ep} mm · ${fovDeg().toFixed(2)}° field · shown upside-down like the eyepiece`,10*dpr,H-8*dpr);
+}
+
+function infoHtml(o){
+  const rows=[['Altitude',o.alt.toFixed(1)+'°'],['Azimuth',`${o.az.toFixed(1)}° ${compass(o.az)}`],['RA / Dec',`${(o.ra/15).toFixed(2)}h / ${o.dec.toFixed(2)}°`]];
+  if(o.type==='moon')rows.push(['Phase',`${Math.round(o.illum*100)}% lit, ${o.waxing?'waxing':'waning'}`],['Size',(o.size/60).toFixed(1)+'′']);
+  if(o.type==='planet')rows.push(['Disk',o.size.toFixed(1)+'″']);
+  if(o.type==='star')rows.push(['Magnitude',o.mag]);
+  if(o.type==='dso')rows.push(['Type',KIND[o.kind]],['Magnitude',o.mag],['Size',o.sizeArc+'′']);
+  rows.push(['Eyepiece',`${st.ep} mm → ${Math.round(650/st.ep)}×, ${fovDeg().toFixed(2)}° field`],['Sensor',st.sensorKind||'—']);
+  return rows.map(r=>`<div class="muted">${r[0]}</div><div>${r[1]}</div>`).join('');
+}
+
+function tickGuide(){
+  const now=new Date();const {list,sun}=objects(now);const o=list.find(x=>x.id===st.target);if(!o)return;
+  $('gName').textContent=o.type==='dso'?o.id+' '+o.short:o.name;
+  $('gSub').textContent=objSub(o);
+  const danger=sun.alt>-6&&o.sunSep<20;
+  $('sunWarn').classList.toggle('hide',!danger);
+  const p=pointing();
+  let txt='—';
+  if(danger){txt='Pick another target';}
+  else if(o.alt<0){txt='Below the horizon';}
+  else if(!p){txt='Align first';}
+  else{
+    const dAz=wrap180(o.az-p.az),dAlt=o.alt-p.alt,sep=angSep(p.az,p.alt,o.az,o.alt);
+    const half=fovDeg()/2;
+    const nowIn=sep<half*0.7;
+    if(nowIn&&!st.inView&&navigator.vibrate)navigator.vibrate([80,60,80]);
+    st.inView=nowIn;
+    if(nowIn)txt='IN VIEW — look through the eyepiece';
+    else{
+      const h=Math.abs(dAz*cosd(o.alt))<0.15?'':`${dAz>0?'RIGHT ▶':'◀ LEFT'} ${fmtDeg(dAz)}`;
+      const v=Math.abs(dAlt)<0.15?'':`${dAlt>0?'UP ▲':'DOWN ▼'} ${fmtDeg(dAlt)}`;
+      txt=[h,v].filter(Boolean).join('<br>');
+    }
+  }
+  $('cmd').innerHTML=txt;$('cmd').classList.toggle('inview',st.inView&&!danger);
+  if(view==='radar')drawRadar(o,danger?null:p,list);
+  else if(view==='view')drawEye(o);
+  else $('info').innerHTML=infoHtml(o);
+  $('gFoot').textContent=p?`Scope: alt ${p.alt.toFixed(1)}° az ${p.az.toFixed(1)}°${st.staleAlign?' · re-sync recommended':''}`:'';
+}
+
+function loop(){
+  const s=document.querySelector('.scr.on').id;
+  if(s==='sGuide')tickGuide();
+  else if(s==='sHome')updateBar();
+  requestAnimationFrame(loop);
+}
+setInterval(()=>{if(document.querySelector('.scr.on').id==='sHome')renderList()},30000);
+requestAnimationFrame(loop);
+window.__sf={st,feed,vecFromEuler,objects,syncOn,openTarget};
+</script>
+</body>
+</html>
