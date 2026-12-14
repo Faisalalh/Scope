@@ -16,6 +16,7 @@ button.pri{background:var(--r);color:#000;border-color:var(--r)}
 input{font:inherit;color:var(--r);background:var(--rk);border:1px solid var(--rd);border-radius:10px;padding:10px;width:100%}
 .scr{position:absolute;inset:0;display:none;flex-direction:column;padding:14px 14px 18px}
 .scr.on{display:flex}
+#sGuide{overflow-y:auto}
 h1{font-size:22px;margin:4px 0 10px}
 h2{font-size:15px;margin:14px 0 6px;opacity:.75;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
 .row{display:flex;gap:8px;align-items:center}
@@ -35,13 +36,16 @@ h2{font-size:15px;margin:14px 0 6px;opacity:.75;font-weight:600;text-transform:u
 .dot.ok{background:var(--r)}
 #cmd{font-size:30px;font-weight:800;text-align:center;line-height:1.25;margin:4px 0;font-variant-numeric:tabular-nums}
 #cmd.inview{color:var(--ok)}
+#cmdSub{text-align:center;font-size:13px;opacity:.7;min-height:1.2em;margin-bottom:4px}
 canvas{display:block;width:100%}
 .tabs{display:flex;gap:6px;margin:6px 0}
 .tabs button{flex:1;padding:8px;font-size:13px}
 .tabs button.on{background:var(--r);color:#000}
 .warn{border:1px solid var(--r);border-radius:12px;padding:10px;margin:8px 0;font-size:14px}
+.tip{font-size:13px;opacity:.7;margin:8px 0 0}
 .hide{display:none!important}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;background:var(--rk);border:1px solid var(--r);border-radius:12px;padding:12px;font-size:14px;z-index:9}
 </style>
 </head>
 <body>
@@ -51,11 +55,7 @@ canvas{display:block;width:100%}
   <h1>ScopeFinder</h1>
   <div class="muted">NexStar 130SLT · phone-on-tube pointing</div>
   <h2>1 · Phone on the tube</h2>
-  <div class="muted" style="margin-bottom:8px">Lay the phone flat on the tube, long edge parallel to the tube. Tape or strap it so it can’t shift.</div>
-  <div class="seg" id="segFlip">
-    <button data-v="0" class="on">Top → sky end</button>
-    <button data-v="1">Top → eyepiece end</button>
-  </div>
+  <div class="muted" style="margin-bottom:8px">Lay the phone flat on the tube, long edge along the tube. Either end can face the sky; the app detects which. Strap it tight. If it ever shifts, re-align.</div>
   <h2>2 · Eyepiece</h2>
   <div class="seg" id="segEp">
     <button data-v="25" class="on">25 mm · 26×</button>
@@ -71,7 +71,7 @@ canvas{display:block;width:100%}
 <!-- HOME -->
 <section id="sHome" class="scr">
   <div class="bar"><span><span class="dot" id="alDot"></span><span id="alTxt">Not aligned</span></span><span id="liveTxt" class="muted">—</span></div>
-  <button class="big" id="btnAlign">Align on a bright object</button>
+  <button class="big" id="btnAlign">Align (2 bright objects)</button>
   <div class="tabs" id="tabs">
     <button data-t="all" class="on">Up now</button>
     <button data-t="planet">Moon & planets</button>
@@ -88,25 +88,30 @@ canvas{display:block;width:100%}
 
 <!-- ALIGN -->
 <section id="sAlign" class="scr">
-  <div class="row"><button id="alBack">‹ Back</button><div class="grow"></div></div>
-  <h1>Align</h1>
-  <div class="muted">Pick something bright you can find by eye. Aim with the red-dot finder, center it in the <b>25 mm</b> eyepiece, then tap <b>Centered</b>.</div>
+  <div class="row"><button id="alBack">‹ Back</button><div class="grow"></div><button id="alSkip" class="hide">Skip</button></div>
+  <h1 id="alTitle">Align</h1>
+  <div class="muted" id="alHelp"></div>
   <div class="list" id="alList"></div>
   <div id="alPanel" class="hide">
     <div class="warn" id="alMsg"></div>
     <button class="big pri" id="btnCentered">Centered</button>
   </div>
+  <div class="tip">Tip: for big moves use a fast slew rate in short bursts. Before a faint target, Sync on a bright star near it: the shorter the last move, the more accurate.</div>
 </section>
 
 <!-- GUIDE -->
 <section id="sGuide" class="scr">
   <div class="row"><button id="gBack">‹ List</button><div class="grow" style="text-align:center"><b id="gName" style="font-size:18px"></b><div class="muted" id="gSub"></div></div><button id="gSync">Sync</button></div>
+  <div id="gBanner" class="warn hide"></div>
   <div id="sunWarn" class="warn hide">Too close to the Sun. Never point the telescope near the Sun.</div>
   <div id="cmd">—</div>
+  <div id="cmdSub"></div>
   <canvas id="radar"></canvas>
   <div class="tabs"><button id="tRadar" class="on">Pointing</button><button id="tView">Eyepiece view</button><button id="tInfo">Info</button></div>
   <canvas id="eyeview" class="hide"></canvas>
   <div id="info" class="hide kv"></div>
+  <button id="btnHop" class="hide" style="margin-top:6px"></button>
+  <button class="big pri hide" id="gCentered" style="margin-top:6px">Centered</button>
   <div class="muted" id="gFoot" style="text-align:center;margin-top:6px"></div>
 </section>
 
@@ -117,6 +122,8 @@ canvas{display:block;width:100%}
   <div style="flex:1"></div>
   <div class="row"><button class="big grow" id="syNo">Cancel</button><button class="big pri grow" id="syYes">Yes, it’s centered</button></div>
 </section>
+
+<div id="toast" class="hide"></div>
 
 <script>
 //ASTRO-START
@@ -255,11 +262,15 @@ const cap=s=>s[0].toUpperCase()+s.slice(1);
 // ---------- state ----------
 const LS={get(k,d){try{const v=localStorage.getItem('sf_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('sf_'+k,JSON.stringify(v))}catch(e){}}};
 const st={
-  flip:LS.get('flip',0),ep:LS.get('ep',25),
+  ep:LS.get('ep',25),
   lat:LS.get('lat',25.3463),lon:LS.get('lon',55.4209),locSrc:LS.get('locSrc','Sharjah (default)'),
-  azOff:null,altOff:0,alignedAt:0,staleAlign:false,
-  raw:null,          // smoothed pointing vector in sensor frame
-  sensorKind:'',lastSensor:0,
+  // sensor: q rotates phone coordinates into the sensor's world frame (z up, heading zero arbitrary)
+  q:null,qRaw:null,src:'',lastSensor:0,resumed:false,
+  // mount model: sky direction of the tube = heading offset psi applied to q·m
+  //   m   = the tube's axis in phone coordinates (fixes a phone that sits a bit crooked or reversed)
+  //   psi = sky azimuth minus sensor azimuth (the gyro has no idea where north is)
+  m:null,mSolved:false,psi:null,epoch:0,pts:[],lastSync:null,lost:false,
+  alignStep:0,quick:false,hopFor:null,
   target:null,tab:'all',inView:false,
 };
 const fovDeg=()=>50/(650/st.ep);
@@ -280,64 +291,168 @@ function objects(now){
   return {list:out,sun:{az:sh.az,alt:sunAlt}};
 }
 function findObj(id,now){return objects(now).list.find(o=>o.id===id)}
+const brightOK=o=>o.type==='moon'||o.type==='planet'&&o.mag<1.5||o.type==='star'&&o.mag<1.6;
+
+// ---------- vectors & quaternions ----------
+// Phone coordinates: x = right edge, y = top edge, z = out of the screen.
+// World: x = east, y = north, z = up. Quaternions are [x,y,z,w].
+function qmul(a,b){const[ax,ay,az,aw]=a,[bx,by,bz,bw]=b;return[aw*bx+ax*bw+ay*bz-az*by,aw*by-ax*bz+ay*bw+az*bx,aw*bz+ax*by-ay*bx+az*bw,aw*bw-ax*bx-ay*by-az*bz]}
+function qrot(q,v){
+  const[x,y,z,w]=q;
+  return[(1-2*(y*y+z*z))*v[0]+2*(x*y-z*w)*v[1]+2*(x*z+y*w)*v[2],
+         2*(x*y+z*w)*v[0]+(1-2*(x*x+z*z))*v[1]+2*(y*z-x*w)*v[2],
+         2*(x*z-y*w)*v[0]+2*(y*z+x*w)*v[1]+(1-2*(x*x+y*y))*v[2]];
+}
+const qrotT=(q,v)=>qrot([-q[0],-q[1],-q[2],q[3]],v);
+function qNorm(q){const n=Math.hypot(q[0],q[1],q[2],q[3])||1;return q.map(c=>c/n)}
+const qDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+const qAngle=(a,b)=>2*Math.acos(Math.min(1,Math.abs(qDot(a,b))))*R2D;
+// deviceorientation alpha/beta/gamma (W3C order: R = Rz(alpha)·Rx(beta)·Ry(gamma))
+function qEuler(a,b,g){return qmul(qmul([0,0,sind(a/2),cosd(a/2)],[sind(b/2),0,0,cosd(b/2)]),[0,sind(g/2),0,cosd(g/2)])}
+const vAz=v=>rev(atan2d(v[0],v[1]));
+const vAlt=v=>asind(v[2]/(Math.hypot(v[0],v[1],v[2])||1));
+const azalt=(az,alt)=>[sind(az)*cosd(alt),cosd(az)*cosd(alt),sind(alt)];
+const angBetween=(u,v)=>Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/(Math.hypot(...u)*Math.hypot(...v)||1))))*R2D;
 
 // ---------- sensors ----------
-function vecFromQuat(q){const [x,y,z,w]=q;return [2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)]}
-function vecFromEuler(a,b){ // W3C: R=Rz(a)Rx(b)Ry(g); device +Y in world frame
-  return [-sind(a)*cosd(b),cosd(a)*cosd(b),sind(b)];
-}
-function feed(v){
-  if(st.flip)v=[-v[0],-v[1],-v[2]];
-  if(!st.raw)st.raw=v.slice();
-  else{const k=0.25;for(let i=0;i<3;i++)st.raw[i]+=k*(v[i]-st.raw[i])}
-  st.lastSensor=performance.now();
-}
-function rawAltAz(){
-  if(!st.raw)return null;
-  const [x,y,z]=st.raw,n=Math.hypot(x,y,z)||1;
-  return {az:rev(atan2d(x/n,y/n)),alt:asind(z/n)};
-}
-function pointing(){
-  const r=rawAltAz();if(!r||st.azOff==null)return null;
-  return {az:rev(r.az+st.azOff),alt:r.alt+st.altOff};
-}
-let sensorStarted=false;
-async function startSensors(){
-  if(sensorStarted)return true;
-  // iOS permission
-  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
-    try{await DeviceOrientationEvent.requestPermission()}catch(e){} // non-fatal; we check for real data below
+// Only gyro-based sources are used (no compass: the steel tube and the motors wreck it).
+// Their heading zero is arbitrary and differs between sources, so the first source that
+// delivers is kept for the whole session and the two are never mixed.
+const JUMP_DEG=8,GAP_MS=600,GAP_JUMP_DEG=2.5;
+function feedQ(q,src){
+  if(st.src&&src!==st.src)return;
+  st.src=src;
+  q=qNorm(q);
+  const now=performance.now();
+  if(st.qRaw){
+    // A real telescope can't turn 8° between two readings. A jump like that, or any change
+    // across a pause (screen off, sensor restarted), means the heading zero moved.
+    const gap=st.resumed||now-st.lastSensor>GAP_MS;
+    if(qAngle(q,st.qRaw)>(gap?GAP_JUMP_DEG:JUMP_DEG)){headingLost();st.q=null}
   }
-  let ok=false;
+  st.resumed=false;st.qRaw=q;
+  if(!st.q)st.q=q.slice();
+  else{const s=qDot(q,st.q)<0?-1:1,k=0.25;st.q=qNorm(st.q.map((c,i)=>c+k*(s*q[i]-c)))}
+  st.lastSensor=now;
+}
+function headingLost(){
+  st.epoch++;
+  if(st.psi!=null){st.psi=null;st.lost=true;if(navigator.vibrate)navigator.vibrate([200,100,200])}
+}
+let sensorStarted=false,eulerOn=false;
+async function startSensors(){
+  if(sensorStarted)return;sensorStarted=true;
+  // iOS permission (must be the first thing in the tap handler)
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    try{await DeviceOrientationEvent.requestPermission()}catch(e){}
+  }
+  let ros=false;
   if('RelativeOrientationSensor' in window){
     try{
-      const s=new RelativeOrientationSensor({frequency:30,referenceFrame:'device'});
-      s.addEventListener('reading',()=>{if(s.quaternion){st.sensorKind='gyro';feed(vecFromQuat(s.quaternion))}});
-      s.addEventListener('error',e=>{console.warn('ROS error',e.error&&e.error.name);if(st.sensorKind!=='euler')useEuler()});
-      s.start();ok=true;
-      setTimeout(()=>{if(!st.raw)useEuler()},1500);
+      const s=new RelativeOrientationSensor({frequency:60,referenceFrame:'device'});
+      s.addEventListener('reading',()=>{if(s.quaternion)feedQ(Array.from(s.quaternion),'gyro')});
+      s.addEventListener('error',()=>{if(st.src==='gyro'){headingLost();st.src='';st.qRaw=null;st.q=null}useEuler()});
+      s.start();ros=true;
     }catch(e){console.warn(e)}
   }
-  if(!ok)useEuler();
-  sensorStarted=true;
+  setTimeout(()=>{if(st.src!=='gyro')useEuler()},ros?1500:0);
   wake();
-  return true;
 }
-let eulerOn=false;
 function useEuler(){
   if(eulerOn)return;eulerOn=true;
   window.addEventListener('deviceorientation',e=>{
-    if(e.beta==null)return;
-    if(st.sensorKind==='gyro'&&performance.now()-st.lastSensor<500)return;
-    st.sensorKind='euler';feed(vecFromEuler(e.alpha||0,e.beta));
+    if(e.alpha==null||e.beta==null||e.gamma==null)return;
+    feedQ(qEuler(e.alpha,e.beta,e.gamma),'euler');
   });
+}
+function lockScreen(){ // keep the layout from rotating as the tube tilts (Android)
+  try{const d=document.documentElement;if(d.requestFullscreen&&!document.fullscreenElement)d.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait')).catch(()=>{})}catch(e){}
 }
 let wl=null;
 async function wake(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen')}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'){wake();if(st.azOff!=null&&st.sensorKind==='gyro'){}}
-  else if(st.azOff!=null){st.staleAlign=true}
-});
+document.addEventListener('visibilitychange',()=>{st.resumed=true;if(document.visibilityState==='visible')wake()});
+
+// ---------- mount model ----------
+function pointing(){
+  if(!st.q||!st.m||st.psi==null)return null;
+  const u=qrot(st.q,st.m);
+  return {az:rev(vAz(u)+st.psi),alt:vAlt(u)};
+}
+// One object: take the phone's long axis (whichever end is nearer the true height),
+// tilt it in its vertical plane to the true height. Fixes a phone that sits nose-up/down.
+function fitTilt(q,alt){
+  let best=null;
+  for(const s of[1,-1]){const u=qrot(q,[0,s,0]),off=Math.abs(alt-vAlt(u));if(!best||off<best.off)best={u,off}}
+  return {m:qrotT(q,azalt(vAz(best.u),alt)),off:best.off};
+}
+// Two or more objects: least-squares fit of the tube axis m (any direction in phone
+// coordinates) and the heading offset psi. Fixes a phone twisted on the tube too.
+function solveMount(pts,mPrior){
+  const lam=0.001; // only breaks exact ties
+  const sumFor=psi=>{const s=mPrior.map(c=>c*lam);for(const p of pts){const d=qrotT(p.q,azalt(p.az-psi,p.alt));s[0]+=d[0];s[1]+=d[1];s[2]+=d[2]}return s};
+  const score=psi=>Math.hypot(...sumFor(psi));
+  let bp=0,bs=-1;
+  for(let a=0;a<360;a+=1){const v=score(a);if(v>bs){bs=v;bp=a}}
+  for(let a=bp-1;a<=bp+1;a+=0.01){const v=score(a);if(v>bs){bs=v;bp=a}}
+  const s=sumFor(bp),n=Math.hypot(...s),m=s.map(c=>c/n);
+  const res=pts.map(p=>{const u=qrot(p.q,m);return angSep(rev(vAz(u)+bp),vAlt(u),p.az,p.alt)});
+  return {m,maxRes:Math.max(...res)};
+}
+function syncOn(id){
+  if(!st.q)return {ok:false,msg:'No sensor data yet — make sure the phone is strapped on, then try again.'};
+  const o=findObj(id,new Date());
+  if(o.alt>82)return {ok:false,msg:'Too close to straight overhead to sync on. Use something below 80°.'};
+  const q=st.q.slice(),pt={q,az:o.az,alt:o.alt,t:Date.now(),epoch:st.epoch,id:o.id,name:o.name};
+  let note='';
+  st.pts=st.pts.filter(p=>p.epoch===st.epoch&&pt.t-p.t<10*60000).slice(-3);
+  st.pts.push(pt);
+  if(!st.mSolved||!st.m){
+    const f=fitTilt(q,o.alt);st.m=f.m;
+    if(f.off>15)note=`The phone reads ${Math.round(f.off)}° off from ${o.name} in height. Check it is strapped along the tube and that you centered the right object.`;
+  }
+  const prevs=st.pts.slice(0,-1).filter(p=>angSep(p.az,p.alt,o.az,o.alt)>=15);
+  if(prevs.length){
+    // Wrong-star check: the angle the tube turned between the two must match the real angle
+    // between the two objects (doesn't depend on heading, works for any pair).
+    let bad=null;
+    for(const p of prevs){const d=Math.abs(angBetween(qrot(p.q,st.m),qrot(q,st.m))-angSep(p.az,p.alt,o.az,o.alt));if(d>3&&(!bad||d>bad.d))bad={d,name:p.name}}
+    let s=null;
+    // Full fit only with a real height difference; otherwise the twist can't be measured and noise blows up.
+    if(!bad&&Math.max(...prevs.map(p=>Math.abs(p.alt-o.alt)))>=15){
+      s=solveMount(st.pts,st.m);
+      if(s.maxRes>3)bad={d:s.maxRes,name:prevs[prevs.length-1].name};
+    }
+    if(bad){
+      st.pts=[pt];st.mSolved=false;st.m=fitTilt(q,o.alt).m;
+      note=`${o.name} and ${bad.name} disagree by ${bad.d.toFixed(1)}°: one of them was probably a different star. Using ${o.name} only. Re-align with two objects you're sure of.`;
+    }else if(s){st.m=s.m;st.mSolved=true;note=note||`Aligned on ${st.pts.length} objects · they agree within ${s.maxRes.toFixed(1)}°.`}
+    else if(!st.mSolved)note=note||'Synced. For full accuracy, align on two objects that differ in height by 15° or more.';
+  }
+  st.psi=rev(o.az-vAz(qrot(q,st.m)));
+  st.lost=false;st.lastSync={az:o.az,alt:o.alt,t:pt.t};
+  return {ok:true,note};
+}
+// Rough pointing uncertainty at object o: grows with how far the scope moved since the last
+// sync (gyro scale error, mounting) and with time (gyro heading drift).
+function errEst(o){
+  if(!st.lastSync)return 99;
+  const dist=angSep(st.lastSync.az,st.lastSync.alt,o.az,o.alt),min=(Date.now()-st.lastSync.t)/60000;
+  return 0.5+dist*(st.mSolved?0.03:0.06)+min*0.1;
+}
+// A bright object near a faint target: center it by eye with the finder, sync, then the last move is short.
+function hopFor(o,list,sun){
+  if(!st.lastSync||brightOK(o)||errEst(o)<=fovDeg()/2)return null;
+  const dLast=angSep(st.lastSync.az,st.lastSync.alt,o.az,o.alt);
+  let best=null;
+  for(const c of list){
+    if(c.id===o.id||c.alt<15||c.alt>80||!(brightOK(c)||c.type==='star'&&c.mag<2.1))continue;
+    if(sun.alt>-6&&c.sunSep<25)continue;
+    const d=angSep(c.az,c.alt,o.az,o.alt);
+    if(d>20||d>dLast*0.6)continue;
+    if(!best||d<best.d)best={c,d};
+  }
+  return best;
+}
 
 // ---------- UI helpers ----------
 const $=id=>document.getElementById(id);
@@ -353,9 +468,13 @@ function objSub(o){
   if(o.type==='star')return `Star · mag ${o.mag}${o.note?' · '+o.note:''}`;
   return `${KIND[o.kind]} · mag ${o.mag} · ${o.sizeArc}′`;
 }
+const buzz=()=>{if(navigator.vibrate)navigator.vibrate(60)};
+let toastT=0;
+function toast(t,ms){const el=$('toast');el.textContent=t;el.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.add('hide'),ms||7000)}
+$('toast').onclick=()=>$('toast').classList.add('hide');
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m+' min ago'};
 
 // ---------- start screen ----------
-segInit('segFlip',st.flip,v=>{st.flip=+v;LS.set('flip',st.flip);st.raw=null;st.azOff=null});
 segInit('segEp',st.ep,v=>{st.ep=+v;LS.set('ep',st.ep)});
 locText();
 $('btnGps').onclick=()=>{
@@ -365,12 +484,12 @@ $('btnGps').onclick=()=>{
     e=>{st.locSrc='GPS failed — using '+(LS.get('locSrc','Sharjah (default)'));locText()},{enableHighAccuracy:true,timeout:15000});
 };
 $('btnStart').onclick=async()=>{
-  await startSensors();
+  const sp=startSensors();lockScreen();await sp;
   $('btnStart').textContent='Waiting for motion sensor…';
   const t0=Date.now();
-  while(!st.raw&&Date.now()-t0<4000)await new Promise(r=>setTimeout(r,100));
+  while(!st.q&&Date.now()-t0<4000)await new Promise(r=>setTimeout(r,100));
   $('btnStart').textContent='Start sensors';
-  if(!st.raw){showStartWarn('No motion data from this browser. Open the page in Chrome (Android) or Safari (iPhone) from its https link, not inside another app.');return}
+  if(!st.q){showStartWarn('No motion data from this browser. Open the page in Chrome (Android) or Safari (iPhone) from its https link, not inside another app.');return}
   $('startWarn').classList.add('hide');
   show('sHome');renderList();
 };
@@ -398,65 +517,91 @@ function renderList(){
   $('list').querySelectorAll('.item').forEach(el=>el.onclick=()=>openTarget(el.dataset.id));
 }
 function updateBar(){
-  const r=rawAltAz();
   const p=pointing();
-  $('liveTxt').textContent=!r?'no sensor':p?`alt ${p.alt.toFixed(1)}° · az ${p.az.toFixed(1)}°`:`tilt ${r.alt.toFixed(1)}°`;
-  const al=st.azOff!=null;
-  $('alDot').classList.toggle('ok',al&&!st.staleAlign);
-  $('alTxt').textContent=!al?'Not aligned':st.staleAlign?'Re-sync recommended':`Aligned ${Math.round((Date.now()-st.alignedAt)/60000)} min ago`;
-  $('btnAlign').textContent=al?'Re-align':'Align on a bright object';
+  $('liveTxt').textContent=!st.q?'no sensor':p?`alt ${p.alt.toFixed(1)}° · az ${p.az.toFixed(1)}°`:`tilt ${Math.abs(vAlt(qrot(st.q,st.m||[0,1,0]))).toFixed(1)}°`;
+  $('alDot').classList.toggle('ok',!!p);
+  $('alTxt').textContent=st.lost?'Heading lost — re-sync':st.psi==null?'Not aligned':`${st.mSolved?'2-object':'1-object'} align · synced ${ago(st.lastSync.t)}`;
+  $('btnAlign').textContent=st.lost&&st.mSolved?'Re-sync on one bright object':st.psi!=null?'Re-align (2 objects)':'Align (2 bright objects)';
 }
 
 // ---------- align ----------
 let alPick=null;
-$('btnAlign').onclick=()=>{alPick=null;$('alPanel').classList.add('hide');renderAlign();show('sAlign')};
-$('alBack').onclick=()=>{show('sHome');renderList()};
+$('btnAlign').onclick=()=>{st.quick=st.lost&&st.mSolved;st.alignStep=1;alPick=null;renderAlign();show('sAlign')};
+$('alBack').onclick=()=>{st.alignStep=0;show('sHome');renderList()};
+$('alSkip').onclick=()=>{st.alignStep=0;show('sHome');renderList();toast('Aligned on one object. Add a second (Re-align) for accuracy across the sky.')};
 function renderAlign(){
-  const {list,sun}=objects(new Date());
-  const L=list.filter(o=>o.alt>12&&o.alt<80&&(o.type==='moon'||o.type==='planet'&&o.mag<1.5||o.type==='star'&&o.mag<1.6)&&!(sun.alt>-6&&o.sunSep<25))
-    .sort((a,b)=>a.mag-b.mag).slice(0,7);
-  $('alList').innerHTML=L.map(o=>`<div class="item" data-id="${o.id}"><div><b>${o.name}</b><small>${o.type==='star'?'Bright star':o.type==='moon'?'Moon':'Planet'} · look ${compass(o.az)}, ${Math.round(o.alt)}° up</small></div><div class="alt">${o.id===alPick?'✓':''}</div></div>`).join('')||'<div class="muted" style="padding:14px">No bright object is up right now (needs 12°–80° altitude).</div>';
-  $('alList').querySelectorAll('.item').forEach(el=>el.onclick=()=>{alPick=el.dataset.id;const o=findObj(alPick,new Date());
-    $('alMsg').innerHTML=`Aim at <b>${o.name}</b> — ${compass(o.az)} (${Math.round(o.az)}°), ${Math.round(o.alt)}° above the horizon. Center it in the eyepiece, then tap.`;
-    $('alPanel').classList.remove('hide');renderAlign()});
-}
-function syncOn(id){
-  const r=rawAltAz();if(!r)return false;
-  const o=findObj(id,new Date());
-  st.azOff=wrap180(o.az-r.az);st.altOff=o.alt-r.alt;st.alignedAt=Date.now();st.staleAlign=false;
-  return true;
+  const {list,sun}=objects(new Date()),step=st.alignStep;
+  const first=step===2?list.find(x=>x.id===st.pts[st.pts.length-1].id):null;
+  $('alTitle').textContent=st.quick?'Re-sync':`Align · object ${step} of 2`;
+  $('alHelp').innerHTML=step===1?'Pick something bright you can recognize. Aim with the red-dot finder, center it in the <b>25 mm</b> eyepiece, then tap <b>Centered</b>.'
+    :`Now a second bright object, away from ${first.name} and at a different height. Pick it and the app guides you there.`;
+  $('alSkip').classList.toggle('hide',step!==2);
+  $('alPanel').classList.toggle('hide',step!==1||!alPick);
+  let L=list.filter(o=>o.alt>12&&o.alt<80&&brightOK(o)&&!(sun.alt>-6&&o.sunSep<25));
+  if(first){
+    L=L.filter(o=>angSep(o.az,o.alt,first.az,first.alt)>=30);
+    const diffH=L.filter(o=>Math.abs(o.alt-first.alt)>=15); // a height difference is what lets the app measure a twisted phone
+    if(diffH.length)L=diffH;
+  }else{const mid=L.filter(o=>o.alt>=15&&o.alt<=60);if(mid.length>=2)L=mid} // a low/mid first object keeps 1-object pointing usable
+  L=L.sort((a,b)=>a.mag-b.mag).slice(0,8);
+  $('alList').innerHTML=L.map(o=>`<div class="item" data-id="${o.id}"><div><b>${o.name}</b><small>${o.type==='star'?'Bright star':o.type==='moon'?'Moon':'Planet'} · look ${compass(o.az)}, ${Math.round(o.alt)}° up</small></div><div class="alt">${o.id===alPick?'✓':''}</div></div>`).join('')
+    ||`<div class="muted" style="padding:14px">${first?'No other bright object 30°+ away is up. Tap Skip.':'No bright object is up right now (needs 12°–80° altitude).'}</div>`;
+  $('alList').querySelectorAll('.item').forEach(el=>el.onclick=()=>{
+    if(step===2){st.alignStep=3;openTarget(el.dataset.id);return}
+    alPick=el.dataset.id;const o=findObj(alPick,new Date());
+    $('alMsg').innerHTML=`Aim at <b>${o.name}</b>: ${compass(o.az)} (${Math.round(o.az)}°), ${Math.round(o.alt)}° above the horizon. Center it in the eyepiece, then tap.`;
+    renderAlign()});
 }
 $('btnCentered').onclick=()=>{
   if(!alPick)return;
-  if(!syncOn(alPick)){$('alMsg').textContent='No sensor data yet — make sure the phone is strapped on and try again.';return}
-  if(navigator.vibrate)navigator.vibrate(60);
-  show('sHome');renderList();
+  if(!st.q){$('alMsg').textContent='No sensor data yet — make sure the phone is strapped on and try again.';return}
+  if(!st.quick){st.m=null;st.mSolved=false;st.pts=[]}
+  const r=syncOn(alPick);
+  if(!r.ok){$('alMsg').textContent=r.msg;return}
+  buzz();
+  if(st.quick){st.alignStep=0;show('sHome');renderList();toast(r.note||'Re-synced.');return}
+  st.alignStep=2;alPick=null;renderAlign();if(r.note)toast(r.note);
 };
 
 // ---------- guide ----------
 let view='radar';
-function openTarget(id){
-  st.target=id;st.inView=false;show('sGuide');
-  setTab('radar');sizeCanvases();
-}
-$('gBack').onclick=()=>{st.target=null;show('sHome');renderList()};
+function openTarget(id){st.target=id;st.inView=false;show('sGuide');setTab('radar')}
+$('gBack').onclick=()=>{
+  if(st.hopFor){const t=st.hopFor;st.hopFor=null;openTarget(t);return}
+  if(st.alignStep===3){st.alignStep=2;renderAlign();show('sAlign');return}
+  st.target=null;show('sHome');renderList();
+};
 $('gSync').onclick=()=>{const o=findObj(st.target,new Date());$('syName').textContent=o.name;show('sSync')};
 $('syNo').onclick=()=>show('sGuide');
-$('syYes').onclick=()=>{syncOn(st.target);if(navigator.vibrate)navigator.vibrate(60);show('sGuide')};
+$('syYes').onclick=()=>{
+  const r=syncOn(st.target);
+  if(!r.ok){show('sGuide');toast(r.msg);return}
+  buzz();
+  if(st.hopFor){const t=st.hopFor,hop=findObj(st.target,new Date()).name;st.hopFor=null;openTarget(t);toast(r.note&&/disagree|off from/.test(r.note)?r.note:`Synced on ${hop}. Now follow the arrows: it's a short move.`);return}
+  show('sGuide');if(r.note)toast(r.note);
+};
+$('gCentered').onclick=()=>{
+  const r=syncOn(st.target);
+  if(!r.ok){toast(r.msg);return}
+  buzz();st.alignStep=0;st.target=null;show('sHome');renderList();toast(r.note||'Aligned.');
+};
+let hopCand=null,hopKey='';
+$('btnHop').onclick=()=>{if(!hopCand)return;st.hopFor=st.target;openTarget(hopCand.c.id)};
 function setTab(t){view=t;$('tRadar').classList.toggle('on',t==='radar');$('tView').classList.toggle('on',t==='view');$('tInfo').classList.toggle('on',t==='info');
   $('radar').classList.toggle('hide',t!=='radar');$('eyeview').classList.toggle('hide',t!=='view');$('info').classList.toggle('hide',t!=='info');sizeCanvases()}
 $('tRadar').onclick=()=>setTab('radar');$('tView').onclick=()=>setTab('view');$('tInfo').onclick=()=>setTab('info');
 function sizeCanvases(){
   for(const c of [$('radar'),$('eyeview')]){
-    const w=c.parentElement.clientWidth-28||320;const h=Math.min(w,window.innerHeight*0.52);
+    const w=c.parentElement.clientWidth-28||320;const h=Math.min(w,window.innerHeight*0.45);
     c.style.height=h+'px';c.width=Math.round(w*devicePixelRatio);c.height=Math.round(h*devicePixelRatio);
   }
 }
 window.addEventListener('resize',sizeCanvases);
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+function setText(id,t){const el=$(id);if(el.textContent!==t)el.textContent=t}
 
 let radarScale=30;
-function drawRadar(o,p,list){
+function drawRadar(o,p,list,err){
   const c=$('radar'),g=c.getContext('2d'),W=c.width,H=c.height,dpr=devicePixelRatio,cx=W/2,cy=H/2,R=Math.min(W,H)/2-10*dpr;
   const red=css('--r'),dim=css('--rd'),ok=css('--ok');
   g.clearRect(0,0,W,H);
@@ -465,11 +610,10 @@ function drawRadar(o,p,list){
   const want=Math.max(fov*1.6,Math.min(95,sep*1.35));
   radarScale+=(want-radarScale)*0.15;
   const k=R/radarScale;
-  // project: tangent-plane around pointing
+  // azimuthal equidistant projection around the scope's pointing
   const proj=(az,alt)=>{
     if(!p)return null;
     const dAz=wrap180(az-p.az);
-    // gnomonic-ish small-angle with proper sphere: use azimuthal equidistant
     const cs=sind(p.alt)*sind(alt)+cosd(p.alt)*cosd(alt)*cosd(dAz);
     const cc=Math.acos(Math.max(-1,Math.min(1,cs)));
     if(cc<1e-9)return [cx,cy];
@@ -479,7 +623,6 @@ function drawRadar(o,p,list){
     return [cx+x*k,cy-y*k];
   };
   g.lineWidth=1*dpr;g.strokeStyle=dim;
-  // rings
   g.font=`${11*dpr}px system-ui`;g.fillStyle=dim;
   const step=radarScale>40?20:radarScale>15?5:radarScale>6?2:radarScale>2.5?1:0.5;
   for(let r=step;r<radarScale;r+=step){g.beginPath();g.arc(cx,cy,r*k,0,7);g.stroke();g.fillText(r+'°',cx+r*k*0.71+3,cy-r*k*0.71-3)}
@@ -490,12 +633,13 @@ function drawRadar(o,p,list){
   // eyepiece circle
   g.strokeStyle=st.inView?ok:red;g.lineWidth=2*dpr;g.beginPath();g.arc(cx,cy,Math.max(4*dpr,fov/2*k),0,7);g.stroke();
   g.beginPath();g.moveTo(cx-10*dpr,cy);g.lineTo(cx+10*dpr,cy);g.moveTo(cx,cy-10*dpr);g.lineTo(cx,cy+10*dpr);g.stroke();
-  // target
+  // target (+ dashed circle: where it may really be)
   if(p){let q=proj(o.az,o.alt);const d=Math.hypot(q[0]-cx,q[1]-cy);
     if(d>R){const f=R/d;q=[cx+(q[0]-cx)*f,cy+(q[1]-cy)*f];}
+    else if(err*k>9*dpr&&err<radarScale){g.strokeStyle=dim;g.lineWidth=1.5*dpr;g.setLineDash([4*dpr,4*dpr]);g.beginPath();g.arc(q[0],q[1],err*k,0,7);g.stroke();g.setLineDash([])}
     g.fillStyle=st.inView?ok:red;g.beginPath();g.arc(q[0],q[1],7*dpr,0,7);g.fill();
     g.font=`bold ${13*dpr}px system-ui`;g.fillText(o.type==='dso'?o.id:o.name,q[0]+10*dpr,q[1]+4*dpr);
-  }else{g.fillStyle=red;g.font=`${14*dpr}px system-ui`;g.textAlign='center';g.fillText('Align first (List → Align)',cx,cy+R*0.5);g.textAlign='left'}
+  }else{g.fillStyle=red;g.font=`${14*dpr}px system-ui`;g.textAlign='center';g.fillText(st.lost?'Heading lost: re-sync':'Align first (List → Align)',cx,cy+R*0.5);g.textAlign='left'}
 }
 
 function drawEye(o){
@@ -533,45 +677,64 @@ function drawEye(o){
   g.fillStyle=dim;g.font=`${12*dpr}px system-ui`;g.fillText(`${st.ep} mm · ${fovDeg().toFixed(2)}° field · shown upside-down like the eyepiece`,10*dpr,H-8*dpr);
 }
 
-function infoHtml(o){
+function infoHtml(o,err){
   const rows=[['Altitude',o.alt.toFixed(1)+'°'],['Azimuth',`${o.az.toFixed(1)}° ${compass(o.az)}`],['RA / Dec',`${(o.ra/15).toFixed(2)}h / ${o.dec.toFixed(2)}°`]];
   if(o.type==='moon')rows.push(['Phase',`${Math.round(o.illum*100)}% lit, ${o.waxing?'waxing':'waning'}`],['Size',(o.size/60).toFixed(1)+'′']);
   if(o.type==='planet')rows.push(['Disk',o.size.toFixed(1)+'″']);
   if(o.type==='star')rows.push(['Magnitude',o.mag]);
   if(o.type==='dso')rows.push(['Type',KIND[o.kind]],['Magnitude',o.mag],['Size',o.sizeArc+'′']);
-  rows.push(['Eyepiece',`${st.ep} mm → ${Math.round(650/st.ep)}×, ${fovDeg().toFixed(2)}° field`],['Sensor',st.sensorKind||'—']);
+  rows.push(['Eyepiece',`${st.ep} mm → ${Math.round(650/st.ep)}×, ${fovDeg().toFixed(2)}° field`]);
+  rows.push(['Alignment',st.psi==null?(st.lost?'heading lost':'none'):`${st.mSolved?'2-object':'1-object'}, synced ${ago(st.lastSync.t)}`]);
+  if(st.psi!=null)rows.push(['Expected accuracy',`≈ ${fmtDeg(err)} here`]);
+  if(st.m)rows.push(['Phone',`top end faces the ${st.m[1]>0?'sky':'mirror'} end`]);
+  rows.push(['Sensor',st.src||'—']);
   return rows.map(r=>`<div class="muted">${r[0]}</div><div>${r[1]}</div>`).join('');
 }
 
 function tickGuide(){
   const now=new Date();const {list,sun}=objects(now);const o=list.find(x=>x.id===st.target);if(!o)return;
-  $('gName').textContent=o.type==='dso'?o.id+' '+o.short:o.name;
-  $('gSub').textContent=objSub(o);
+  setText('gName',o.type==='dso'?o.id+' '+o.short:o.name);
+  setText('gSub',objSub(o));
   const danger=sun.alt>-6&&o.sunSep<20;
   $('sunWarn').classList.toggle('hide',!danger);
-  const p=pointing();
-  let txt='—';
-  if(danger){txt='Pick another target';}
-  else if(o.alt<0){txt='Below the horizon';}
-  else if(!p){txt='Align first';}
+  const alignMode=st.alignStep===3;
+  const hopTarget=st.hopFor?list.find(x=>x.id===st.hopFor):null;
+  const ban=alignMode?`Alignment object 2: follow the arrows, center ${o.name} in the 25 mm eyepiece, then tap Centered.`
+    :hopTarget?`Stepping stone for ${hopTarget.type==='dso'?hopTarget.id:hopTarget.name}: center ${o.name} (easy to spot in the finder), then tap Sync.`:'';
+  setText('gBanner',ban);$('gBanner').classList.toggle('hide',!ban);
+  $('gCentered').classList.toggle('hide',!alignMode);
+  $('gSync').classList.toggle('hide',alignMode);
+  setText('gBack',st.hopFor?'‹ Back':alignMode?'‹ Align':'‹ List');
+  const p=pointing(),err=errEst(o),half=fovDeg()/2;
+  let txt='—',sub='';
+  if(danger){txt='Pick another target'}
+  else if(o.alt<0){txt='Below the horizon'}
+  else if(!p){txt=st.lost?'Heading lost':'Align first';sub=st.lost?'The phone lost its heading (screen off or bumped). Center a bright object and tap Sync.':'List → Align'}
   else{
     const dAz=wrap180(o.az-p.az),dAlt=o.alt-p.alt,sep=angSep(p.az,p.alt,o.az,o.alt);
-    const half=fovDeg()/2;
     const nowIn=sep<half*0.7;
     if(nowIn&&!st.inView&&navigator.vibrate)navigator.vibrate([80,60,80]);
     st.inView=nowIn;
-    if(nowIn)txt='IN VIEW — look through the eyepiece';
-    else{
+    if(nowIn){
+      txt=err<=half?'IN VIEW':'ON TARGET';
+      sub=err<=half?'Look through the eyepiece.':`Look in the eyepiece. If it isn't there it may be up to ~${fmtDeg(err)} off: check the finder.`;
+    }else{
       const h=Math.abs(dAz*cosd(o.alt))<0.15?'':`${dAz>0?'RIGHT ▶':'◀ LEFT'} ${fmtDeg(dAz)}`;
       const v=Math.abs(dAlt)<0.15?'':`${dAlt>0?'UP ▲':'DOWN ▼'} ${fmtDeg(dAlt)}`;
       txt=[h,v].filter(Boolean).join('<br>');
+      sub='Right = clockwise seen from above';
     }
   }
-  $('cmd').innerHTML=txt;$('cmd').classList.toggle('inview',st.inView&&!danger);
-  if(view==='radar')drawRadar(o,danger?null:p,list);
+  if($('cmd').innerHTML!==txt)$('cmd').innerHTML=txt;
+  $('cmd').classList.toggle('inview',st.inView&&!danger&&!!p);
+  setText('cmdSub',sub);
+  hopCand=(!danger&&p&&!alignMode&&!st.hopFor&&o.alt>0)?hopFor(o,list,sun):null;
+  const key=hopCand?hopCand.c.id+'|'+Math.round(hopCand.d):'';
+  if(key!==hopKey){hopKey=key;$('btnHop').classList.toggle('hide',!hopCand);if(hopCand)$('btnHop').textContent=`More accurate: center ${hopCand.c.name} first (${Math.round(hopCand.d)}° from here), Sync, then come back`}
+  if(view==='radar')drawRadar(o,danger?null:p,list,err);
   else if(view==='view')drawEye(o);
-  else $('info').innerHTML=infoHtml(o);
-  $('gFoot').textContent=p?`Scope: alt ${p.alt.toFixed(1)}° az ${p.az.toFixed(1)}°${st.staleAlign?' · re-sync recommended':''}`:'';
+  else $('info').innerHTML=infoHtml(o,err);
+  setText('gFoot',p?`Scope: alt ${p.alt.toFixed(1)}° az ${p.az.toFixed(1)}° · expected accuracy ≈ ${fmtDeg(err)}`:'');
 }
 
 function loop(){
@@ -582,7 +745,7 @@ function loop(){
 }
 setInterval(()=>{if(document.querySelector('.scr.on').id==='sHome')renderList()},30000);
 requestAnimationFrame(loop);
-window.__sf={st,feed,vecFromEuler,objects,syncOn,openTarget};
+window.__sf={st,feedQ,qEuler,qmul,qrot,qrotT,azalt,vAz,vAlt,objects,findObj,syncOn,pointing,openTarget,show,renderList,errEst,headingLost};
 </script>
 </body>
 </html>
